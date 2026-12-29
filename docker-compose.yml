@@ -1,0 +1,48 @@
+services:
+  inspircd:
+    build: .
+    container_name: irc_inspircd
+    restart: unless-stopped
+    ports:
+      - "6667:6667"
+    environment:
+      - INSPIRCD_BIND_ADDRESS=*
+    volumes:
+      - ./motds:/motds:ro
+    networks:
+      - irc-net
+
+  tor:
+    image: alpine:latest
+    container_name: irc_tor
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        apk add --no-cache tor
+        mkdir -p /var/lib/tor/hidden_service
+        chmod 700 /var/lib/tor/hidden_service
+        echo 'SocksPort 0.0.0.0:9050' > /etc/tor/torrc
+        echo 'HiddenServiceDir /var/lib/tor/hidden_service/' >> /etc/tor/torrc
+        echo 'HiddenServicePort 6667 irc_inspircd:6667' >> /etc/tor/torrc
+        tor &
+        TOR_PID=$$!
+        while [ ! -f /var/lib/tor/hidden_service/hostname ]; do sleep 1; done
+        echo "======================================================="
+        echo "Tor IRC Onion Address:"
+        cat /var/lib/tor/hidden_service/hostname
+        echo "======================================================="
+        wait $$TOR_PID
+    ports:
+      - "9050:9050"
+    volumes:
+      - tor_data:/var/lib/tor/hidden_service
+    networks:
+      - irc-net
+
+volumes:
+  tor_data:
+
+networks:
+  irc-net:
+    driver: bridge
