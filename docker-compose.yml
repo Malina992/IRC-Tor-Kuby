@@ -4,11 +4,28 @@ services:
     container_name: irc_inspircd
     restart: unless-stopped
     ports:
-      - "6667:6667"
+      - "${IRC_BIND_HOST:-127.0.0.1}:${IRC_PORT:-6697}:${IRC_PORT:-6697}"
     environment:
-      - INSPIRCD_BIND_ADDRESS=*
+      - INSPIRCD_BIND_ADDRESS=127.0.0.1
+      - IRC_PORT=${IRC_PORT:-6697}
+      - SERVER_NAME=${SERVER_NAME:-irc.tor.local}
+      - CERT_CN=${CERT_CN:-irc.tor.local}
+      - TLS_ENABLED=${TLS_ENABLED:-true}
+      - AUTH_ENABLED=${AUTH_ENABLED:-true}
+      - AUTH_TIMEOUT=${AUTH_TIMEOUT:-60}
+      - AUTH_MAX_ATTEMPTS=${AUTH_MAX_ATTEMPTS:-3}
+      - INITIAL_USER=${INITIAL_USER:-}
+      - INITIAL_PASS=${INITIAL_PASS:-}
     volumes:
       - ./motds:/motds:ro
+      - irc_data:/data
+      - irc_certs:/certs
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 ${IRC_PORT:-6697}"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     networks:
       - irc-net
 
@@ -16,6 +33,13 @@ services:
     image: alpine:latest
     container_name: irc_tor
     restart: unless-stopped
+    profiles:
+      - tor
+    depends_on:
+      - inspircd
+    environment:
+      - IRC_PORT=${IRC_PORT:-6697}
+      - TLS_ENABLED=${TLS_ENABLED:-true}
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -24,17 +48,17 @@ services:
         chmod 700 /var/lib/tor/hidden_service
         echo 'SocksPort 0.0.0.0:9050' > /etc/tor/torrc
         echo 'HiddenServiceDir /var/lib/tor/hidden_service/' >> /etc/tor/torrc
-        echo 'HiddenServicePort 6667 irc_inspircd:6667' >> /etc/tor/torrc
+        echo "HiddenServicePort $${IRC_PORT} irc_inspircd:$${IRC_PORT}" >> /etc/tor/torrc
         tor &
         TOR_PID=$$!
         while [ ! -f /var/lib/tor/hidden_service/hostname ]; do sleep 1; done
         echo "======================================================="
         echo "Tor IRC Onion Address:"
-        cat /var/lib/tor/hidden_service/hostname
+        echo "  $$(cat /var/lib/tor/hidden_service/hostname):$${IRC_PORT} (TLS: $${TLS_ENABLED})"
         echo "======================================================="
         wait $$TOR_PID
     ports:
-      - "9050:9050"
+      - "127.0.0.1:9050:9050"
     volumes:
       - tor_data:/var/lib/tor/hidden_service
     networks:
@@ -42,6 +66,8 @@ services:
 
 volumes:
   tor_data:
+  irc_data:
+  irc_certs:
 
 networks:
   irc-net:
