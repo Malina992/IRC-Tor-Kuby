@@ -1,10 +1,10 @@
-# Serwer IRC po sieci Tor (TLS + logowanie jak na Libera.Chat + rotujące MOTD)
+# Serwer IRC po sieci Tor (TLS + logowanie SASL + rotujące MOTD)
 
 Kompletny stos Docker Compose uruchamiający:
 1. **InspIRCd (IRC Server)** dostępny wyłącznie przez wewnętrzne proxy (`127.0.0.1:6668`).
 2. **Proxy szyfrujące i uwierzytelniające (`motd_rotator.py`)**, które:
    - szyfruje cały ruch sieciowy przez **TLS 1.2+** (również pomiędzy kontenerem `tor` a `inspircd` — w Wiresharku nie widać treści żadnych wiadomości, nicków ani haseł),
-   - wymaga logowania **jak na Libera.Chat** (`IRCv3 SASL PLAIN` lub `PASS login:haslo`) przed jakimkolwiek połączeniem z InspIRCd — niezalogowanych w ogóle nie przepuszcza,
+   - wymaga logowania (`IRCv3 SASL PLAIN` lub `PASS login:haslo`) przed jakimkolwiek połączeniem z InspIRCd — niezalogowanych w ogóle nie przepuszcza,
    - sprawdza konta w bazie **SQLite** (`/data/users.db`, hasła hashowane `PBKDF2-HMAC-SHA256` z losową solą), zarządzanej na żywo bez restartu serwera,
    - rotuje pliki `.txt` z katalogu `motds/` przy każdym logowaniu (z podziałem linii bezpiecznym dla UTF-8 / Braille art).
 3. **Opcjonalny Tor Hidden Service (`.onion`)** uruchamiany przez profil Docker Compose (`COMPOSE_PROFILES=tor`), z możliwością wyłączenia i użycia własnego Tora.
@@ -230,7 +230,7 @@ Szybko możesz też wypisać gotowe komendy z Twoim aktualnym fingerprintem:
 ├── docker-compose.yml       # Stos Docker Compose (inspircd + opcjonalny profil tor)
 ├── Dockerfile               # Obraz InspIRCd z Pythonem, OpenSSL i blokadą portów bezpośrednich
 ├── entrypoint.sh            # Generowanie certyfikatu TLS, inicjalizacja bazy i start usług
-├── motd_rotator.py          # Proxy TLS + bramka logowania (Libera-style) + rotacja MOTD
+├── motd_rotator.py          # Proxy TLS + bramka logowania + rotacja MOTD
 ├── user_db.py               # Moduł SQLite z hashowaniem PBKDF2-HMAC-SHA256
 ├── manage_users.py          # CLI do zarządzania bazą kont wewnątrz kontenera
 ├── manage.sh                # Wygodny wrapper na hoście (użytkownicy, cert, onion, logi)
